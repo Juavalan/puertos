@@ -192,16 +192,21 @@ def _describe(
     containers: dict[int, tuple[str, Path | None]],
 ) -> OccupiedPort:
     is_http = port not in NON_HTTP_PORTS
+    process_name = info.name if info is not None else "?"
+
+    # Docker primero: un puerto publicado por un contenedor lo sostiene
+    # com.docker.backend (en 127.0.0.1) o wslrelay.exe (en 0.0.0.0), y en ambos
+    # casos el cwd del proceso es inútil; lo que identifica el proyecto es
+    # `docker ps`.
+    container = containers.get(port)
+    if container is not None:
+        name, directory = container
+        return OccupiedPort(port, pid, process_name, name, directory, "docker", is_http)
+
     if info is None:
         return OccupiedPort(port, pid, "?", "?", None, "sistema", is_http)
 
     if info.name in DOCKER_BACKEND_NAMES:
-        container = containers.get(port)
-        if container is not None:
-            name, directory = container
-            return OccupiedPort(
-                port, pid, info.name, name, directory, "docker", is_http
-            )
         return OccupiedPort(
             port, pid, info.name, "Docker (sin contenedor)", None, "docker", is_http
         )
@@ -213,7 +218,13 @@ def _describe(
     return OccupiedPort(port, pid, info.name, info.name, None, "sistema", is_http)
 
 
-PROGRAM_DIR_MARKERS = ("program files", "appdata\\local\\programs", "/usr/", "/opt/")
+PROGRAM_DIR_MARKERS = (
+    "program files",
+    "appdata\\local\\programs",
+    "\\windows\\",
+    "/usr/",
+    "/opt/",
+)
 
 
 def _is_program_dir(path: Path) -> bool:

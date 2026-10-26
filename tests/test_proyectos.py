@@ -66,11 +66,11 @@ def test_docker_ports_usa_formato_fijo(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _fake_scan_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Tres puertos: un uvicorn con cwd, un contenedor Docker y postgres sin permiso."""
+    """Cuatro puertos: uvicorn con cwd, dos contenedores Docker y postgres sin permiso."""
     monkeypatch.setattr(
         proyectos,
         "listening_ports",
-        lambda: [(8091, 5112), (5436, 28876), (5432, 6168)],
+        lambda: [(8091, 5112), (5436, 28876), (5432, 6168), (5433, 57576)],
     )
     infos = {
         5112: ProcessInfo(
@@ -80,12 +80,17 @@ def _fake_scan_environment(monkeypatch: pytest.MonkeyPatch) -> None:
             "com.docker.backend.exe", Path("C:/Users/x/AppData/Roaming/Docker"), ()
         ),
         6168: ProcessInfo("postgres.exe", None, ()),
+        # Puerto publicado en 0.0.0.0: lo sostiene wslrelay.exe con cwd en system32.
+        57576: ProcessInfo("wslrelay.exe", Path("C:/WINDOWS/system32"), ()),
     }
     monkeypatch.setattr(proyectos, "process_info", lambda pid: infos[pid])
     monkeypatch.setattr(
         proyectos,
         "docker_ports",
-        lambda: {5436: ("tfm_postgis", Path("A:/repos/tfm-geoportal/docker"))},
+        lambda: {
+            5436: ("tfm_postgis", Path("A:/repos/tfm-geoportal/docker")),
+            5433: ("portfolio_db", Path("A:/repos/gestion_movimientos_excel_v2")),
+        },
     )
 
 
@@ -107,6 +112,12 @@ def test_scan_clasifica_proceso_docker_y_sistema(
     assert container.directory == Path("A:/repos/tfm-geoportal/docker")
     assert container.is_http is False  # 5436 es PostgreSQL
 
+    relay = by_port[5433]
+    assert relay.source == "docker"
+    assert relay.project_name == "portfolio_db"
+    assert relay.process_name == "wslrelay.exe"
+    assert relay.directory == Path("A:/repos/gestion_movimientos_excel_v2")
+
     postgres = by_port[5432]
     assert postgres.source == "sistema"
     assert postgres.project_name == "postgres.exe"
@@ -115,7 +126,7 @@ def test_scan_clasifica_proceso_docker_y_sistema(
 
 def test_scan_ordena_por_puerto(monkeypatch: pytest.MonkeyPatch) -> None:
     _fake_scan_environment(monkeypatch)
-    assert [p.port for p in scan()] == [5432, 5436, 8091]
+    assert [p.port for p in scan()] == [5432, 5433, 5436, 8091]
 
 
 @pytest.mark.parametrize(
@@ -124,6 +135,7 @@ def test_scan_ordena_por_puerto(monkeypatch: pytest.MonkeyPatch) -> None:
         Path("C:/Program Files (x86)/Steam"),
         Path("C:/Users/x/AppData/Local/Programs/Microsoft VS Code"),
         Path("C:/"),
+        Path("C:/WINDOWS/system32"),
     ],
 )
 def test_scan_degrada_a_sistema_las_carpetas_de_programas(
