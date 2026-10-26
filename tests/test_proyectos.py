@@ -24,8 +24,8 @@ from puertos.proyectos import (
 
 DOCKER_PS_OUTPUT = (
     "tfm_postgis\t127.0.0.1:5436->5432/tcp, [::]:5436->5432/tcp"
-    "\tA:\\repos\\tfm-geoportal\\docker\n"
-    "etimologia_app\t127.0.0.1:8501->8501/tcp\tA:\\repos\\etimologia\n"
+    "\tA:/repos/tfm-geoportal/docker\n"
+    "etimologia_app\t127.0.0.1:8501->8501/tcp\tA:/repos/etimologia\n"
     "suelto\t5432/tcp\t\n"
     "\n"
 )
@@ -59,6 +59,7 @@ def test_docker_ports_usa_formato_fijo(monkeypatch: pytest.MonkeyPatch) -> None:
         seen.append(command)
         return SimpleNamespace(returncode=0, stdout=DOCKER_PS_OUTPUT, stderr="")
 
+    monkeypatch.setattr(proyectos.shutil, "which", lambda name: "docker")
     monkeypatch.setattr(proyectos.subprocess, "run", fake_run)
     assert 5436 in docker_ports()
     assert seen[0][:3] == ["docker", "ps", "--format"]
@@ -101,7 +102,7 @@ def test_scan_clasifica_proceso_docker_y_sistema(
     by_port = {p.port: p for p in scan()}
 
     uvicorn = by_port[8091]
-    assert uvicorn.source == "proceso"
+    assert uvicorn.source == "process"
     assert uvicorn.project_name == "tfm-geoportal"
     assert uvicorn.directory == Path("A:/repos/tfm-geoportal")
     assert uvicorn.is_http is True
@@ -119,7 +120,7 @@ def test_scan_clasifica_proceso_docker_y_sistema(
     assert relay.directory == Path("A:/repos/gestion_movimientos_excel_v2")
 
     postgres = by_port[5432]
-    assert postgres.source == "sistema"
+    assert postgres.source == "system"
     assert postgres.project_name == "postgres.exe"
     assert postgres.directory is None
 
@@ -147,7 +148,7 @@ def test_scan_degrada_a_sistema_las_carpetas_de_programas(
     )
     monkeypatch.setattr(proyectos, "docker_ports", dict)
     (item,) = scan()
-    assert item.source == "sistema"
+    assert item.source == "system"
     assert item.directory is None
 
 
@@ -179,6 +180,6 @@ def test_process_info_proceso_desaparecido(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_occupied_port_es_inmutable() -> None:
-    item = OccupiedPort(80, 1, "x", "x", None, "proceso", True)
+    item = OccupiedPort(80, 1, "x", "x", None, "process", True)
     with pytest.raises(AttributeError):
         item.port = 81  # type: ignore[misc]

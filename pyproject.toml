@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "puertos"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Utilidad de puertos TCP locales: comprobar, buscar libre, escanear e identificar el proceso y el proyecto ocupante, con panel web en localhost."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,11 +24,15 @@ dependencies = []
 proceso = ["psutil>=5.9"]
 # El panel web (puertos-web) necesita psutil para leer el cwd de cada proceso.
 web = ["psutil>=5.9"]
-dev = ["pytest>=7", "black", "ruff", "mypy", "types-psutil"]
+dev = ["pytest>=7", "black", "ruff", "mypy", "psutil>=5.9", "types-psutil"]
 
 [project.scripts]
 puertos = "puertos.cli:main"
 puertos-web = "puertos.web:main"
+
+[tool.hatch.version]
+# Única fuente de la versión: src/puertos/__init__.py (__version__)
+path = "src/puertos/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/puertos"]

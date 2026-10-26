@@ -16,3 +16,8 @@ __pycache__/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Nunca versionar secretos ni bases de datos locales
+.env
+*.db
+*.sqlite

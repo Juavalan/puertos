@@ -6,8 +6,8 @@ Para cada puerto TCP en LISTEN se busca el proceso propietario y, a partir de
 * Procesos normales (uvicorn, streamlit, node...): el directorio de trabajo
   (`cwd`) del proceso es el proyecto. Es lo que juanj lanza desde la raíz del
   repo, así que `cwd.name` es el nombre del proyecto.
-* Contenedores Docker: todos los puertos publicados pertenecen al mismo proceso
-  (`com.docker.backend.exe`), así que el `cwd` no sirve. Se consulta
+* Contenedores Docker: los puertos publicados los sostiene `com.docker.backend`
+  (en 127.0.0.1) o `wslrelay.exe` (en 0.0.0.0), así que el `cwd` no sirve. Se consulta
   `docker ps`, que da el nombre del contenedor y, si se levantó con
   `docker compose`, la etiqueta con el directorio del `docker-compose.yml`.
 * Procesos de sistema (svchost, PID 4, sshd...): sin `cwd` accesible; se
@@ -19,6 +19,7 @@ Requiere psutil (extra `[web]`). Nunca usa `shell=True`.
 from __future__ import annotations
 
 import logging
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,8 @@ from typing import Literal
 
 log = logging.getLogger(__name__)
 
-Source = Literal["proceso", "docker", "sistema"]
+# Valor interno (identificador, en inglés); la etiqueta visible la pone web.py.
+Source = Literal["process", "docker", "system"]
 
 DOCKER_BACKEND_NAMES = frozenset({"com.docker.backend.exe", "com.docker.backend"})
 
@@ -153,8 +155,17 @@ def parse_docker_ps(output: str) -> dict[int, tuple[str, Path | None]]:
 
 
 def docker_ports(timeout: float = 5.0) -> dict[int, tuple[str, Path | None]]:
-    """Puertos publicados por los contenedores en marcha. {} si Docker no responde."""
-    command = ["docker", "ps", "--format", DOCKER_PS_FORMAT]
+    """Puertos publicados por los contenedores en marcha. {} si Docker no responde.
+
+    Se resuelve la ruta absoluta de `docker` con shutil.which: en Windows,
+    CreateProcess busca también en el cwd del proceso, y un `docker.exe`
+    plantado ahí se ejecutaría en lugar del real.
+    """
+    docker = shutil.which("docker")
+    if docker is None:
+        log.debug("docker no está en el PATH; se omiten los contenedores")
+        return {}
+    command = [docker, "ps", "--format", DOCKER_PS_FORMAT]
     try:
         completed = subprocess.run(
             command,
@@ -203,7 +214,7 @@ def _describe(
         return OccupiedPort(port, pid, process_name, name, directory, "docker", is_http)
 
     if info is None:
-        return OccupiedPort(port, pid, "?", "?", None, "sistema", is_http)
+        return OccupiedPort(port, pid, "?", "?", None, "system", is_http)
 
     if info.name in DOCKER_BACKEND_NAMES:
         return OccupiedPort(
@@ -212,18 +223,16 @@ def _describe(
 
     if info.cwd is not None and not _is_program_dir(info.cwd):
         project = info.cwd.name or str(info.cwd)
-        return OccupiedPort(port, pid, info.name, project, info.cwd, "proceso", is_http)
+        return OccupiedPort(port, pid, info.name, project, info.cwd, "process", is_http)
 
-    return OccupiedPort(port, pid, info.name, info.name, None, "sistema", is_http)
+    return OccupiedPort(port, pid, info.name, info.name, None, "system", is_http)
 
 
-PROGRAM_DIR_MARKERS = (
-    "program files",
-    "appdata\\local\\programs",
-    "\\windows\\",
-    "/usr/",
-    "/opt/",
+# Primer componente tras la raíz/unidad que delata una carpeta de instalación.
+PROGRAM_TOP_DIRS = frozenset(
+    {"program files", "program files (x86)", "windows", "usr", "opt"}
 )
+USER_PROGRAMS_PARTS = ("appdata", "local", "programs")
 
 
 def _is_program_dir(path: Path) -> bool:
@@ -232,11 +241,21 @@ def _is_program_dir(path: Path) -> bool:
     Steam, VS Code o pgAdmin escuchan en puertos con su cwd en `Program Files`
     o `AppData\\Local\\Programs`; una raíz de unidad (`C:\\`) tampoco es un
     proyecto. Se muestran como procesos de sistema para no abrir Explorer ahí.
+
+    Se compara por componentes (`path.parts`), no por subcadena, para que
+    `C:\\Users\\x\\windows\\proyecto` o `/home/deck/opt/app` no den falsos
+    positivos; y funciona igual en Windows y en Linux.
     """
-    if path.parent == path:
+    parts = [part.strip("\\/").lower() for part in path.parts]
+    if len(parts) <= 1:
         return True
-    lowered = str(path).lower()
-    return any(marker in lowered for marker in PROGRAM_DIR_MARKERS)
+    if parts[1] in PROGRAM_TOP_DIRS:
+        return True
+    width = len(USER_PROGRAMS_PARTS)
+    return any(
+        tuple(parts[i : i + width]) == USER_PROGRAMS_PARTS
+        for i in range(len(parts) - width + 1)
+    )
 
 
 def scan() -> list[OccupiedPort]:

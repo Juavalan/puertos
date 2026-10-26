@@ -96,15 +96,25 @@ Cómo deduce el proyecto:
 - **Procesos de sistema** (svchost, sshd, aplicaciones instaladas en
   `Program Files`...): sin carpeta; se listan aparte y sin botón.
 
-Detalles que conviene saber:
+Detalles que conviene saber (el panel revela rutas de proyectos y abre
+ventanas en tu escritorio, así que está cerrado por defecto):
 
-- Escucha en `::` (IPv6 e IPv4 a la vez) porque en Windows `localhost` resuelve
-  a `::1`: un servidor solo en `127.0.0.1` no respondería al escribir
-  `localhost` en el navegador.
-- Abrir una carpeta exige `POST` y la ruta debe estar en el escaneo actual.
-  Aunque solo se escuche en localhost, cualquier web abierta en el navegador
-  podría disparar peticiones a `http://localhost/` (CSRF); con esa lista blanca
-  nunca se abre una ruta que venga de fuera.
+- Escucha **solo en loopback**, con dos sockets: `127.0.0.1` y `::1`. El
+  segundo hace falta porque en Windows `localhost` resuelve a `::1`; un único
+  socket en `::` con dual-stack habría abierto el panel a toda la red local.
+  `--host` es repetible por si algún día quieres exponerlo (`--host 0.0.0.0`).
+- Toda petición exige una cabecera `Host` local (`localhost`, `127.0.0.1`,
+  `[::1]`): corta el *DNS rebinding*. Si el navegador declara el origen
+  (`Origin` / `Sec-Fetch-Site`), tiene que ser el propio panel: una web ajena
+  no puede autoenviar el formulario de abrir carpeta (CSRF).
+- Abrir una carpeta exige además `POST` y que la ruta esté en el escaneo
+  actual y sea local y absoluta (nunca UNC `\\servidor\recurso`).
+- La página se sirve con `Content-Security-Policy: default-src 'none'` y
+  `X-Frame-Options: DENY`: no carga nada externo ni se puede enmarcar.
+- `scan()` se cachea 2 s: varias pestañas con el refresh automático no
+  multiplican los `docker ps`.
+- Con `pythonw.exe` (sin consola) el log va a
+  `%LOCALAPPDATA%\puertos\web.log`; con `--log-file` se elige otro.
 - Los puertos de bases de datos (5432-5439, 6379, 6380, 3306, 27017) no llevan
   enlace: no hablan HTTP.
 

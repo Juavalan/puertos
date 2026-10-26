@@ -25,10 +25,31 @@
 [CmdletBinding()]
 param(
     [switch] $Desinstalar,
+    [ValidateRange(1, 65535)]
     [int] $Puerto = 80
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Invoke-Checked {
+    # $ErrorActionPreference='Stop' no cubre el código de salida de un .exe:
+    # sin esto, un fallo de uv seguiría adelante y crearía un acceso directo a
+    # un pythonw.exe inexistente.
+    param([string] $Descripcion, [scriptblock] $Comando)
+    & $Comando
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Descripcion falló con código $LASTEXITCODE"
+    }
+}
+
+function Get-UvInvoker {
+    # juanj usa `uv` como gestor; si no está en PATH se prueba como módulo del
+    # Python del sistema (así está instalado en esta máquina).
+    if (Get-Command uv -ErrorAction SilentlyContinue) { return @('uv') }
+    & python -m uv --version *> $null
+    if ($LASTEXITCODE -eq 0) { return @('python', '-m', 'uv') }
+    throw 'No se encuentra uv (ni `uv` ni `python -m uv`). Instálalo: https://docs.astral.sh/uv/'
+}
 
 $repo = Split-Path -Parent $PSScriptRoot
 $venv = Join-Path $repo '.venv.win'
@@ -48,13 +69,21 @@ if ($Desinstalar) {
 
 if (-not (Test-Path $pythonw)) {
     Write-Host "Creando entorno en $venv ..."
+    $uv = Get-UvInvoker                      # p. ej. @('python', '-m', 'uv')
+    $uvExe = $uv[0]
+    $uvPrefix = @($uv | Select-Object -Skip 1)
     Push-Location $repo
     try {
-        python -m uv venv .venv.win
-        python -m uv pip install --python $venv\Scripts\python.exe -e '.[web]'
+        Invoke-Checked 'uv venv' { & $uvExe @uvPrefix venv .venv.win }
+        Invoke-Checked 'uv pip install' {
+            & $uvExe @uvPrefix pip install --python "$venv\Scripts\python.exe" -e '.[web]'
+        }
     } finally {
         Pop-Location
     }
+}
+if (-not (Test-Path $pythonw)) {
+    throw "No existe $pythonw tras crear el entorno; revisa la salida de uv."
 }
 
 $shell = New-Object -ComObject WScript.Shell
