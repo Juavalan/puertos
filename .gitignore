@@ -1,5 +1,6 @@
 # Entornos y builds
 .venv/
+.venv.win/
 venv/
 dist/
 build/
@@ -15,3 +16,8 @@ __pycache__/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Nunca versionar secretos ni bases de datos locales
+.env
+*.db
+*.sqlite

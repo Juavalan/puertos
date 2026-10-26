@@ -66,9 +66,69 @@ for e in estado_puertos([8000, 8005, 8501]):
 
 ```bash
 uv pip install -e .[dev]
-pytest -q          # 7 tests deterministas (listener en puerto efímero)
+pytest -q          # tests deterministas: listener en puerto efímero; scan y docker parcheados
 ruff check . && black --check . && mypy src/puertos
 ```
+
+## Panel web en http://localhost/
+
+`puertos-web` levanta un servidor local que muestra **todos los puertos en
+escucha y el proyecto que los ocupa**, con un enlace para abrir cada puerto en
+el navegador y un botón 📁 que abre la carpeta del proyecto en el explorador de
+archivos. La página es **HTML puro** (sin CSS ni JavaScript): se recarga sola
+cada 15 s con `<meta http-equiv="refresh">` y los procesos de sistema van
+plegados en un `<details>`.
+
+```bash
+uv pip install -e .[web]       # psutil, necesario para leer el cwd de cada proceso
+puertos-web                    # http://localhost/  (puerto 80)
+puertos-web --port 8080 -v     # otro puerto, con log de peticiones
+puertos-web --refresh 0        # sin recarga automática
+```
+
+Cómo deduce el proyecto:
+
+- **Procesos normales** (uvicorn, streamlit, node...): el directorio de trabajo
+  del proceso. Si lanzas el servidor desde la raíz del repo, ese es el proyecto.
+- **Contenedores Docker**: todos los puertos publicados cuelgan del mismo
+  proceso (`com.docker.backend` o `wslrelay`), así que se consulta `docker ps`,
+  que da el nombre del contenedor y la carpeta del `docker-compose.yml`.
+- **Procesos de sistema** (svchost, sshd, aplicaciones instaladas en
+  `Program Files`...): sin carpeta; se listan aparte y sin botón.
+
+Detalles que conviene saber (el panel revela rutas de proyectos y abre
+ventanas en tu escritorio, así que está cerrado por defecto):
+
+- Escucha **solo en loopback**, con dos sockets: `127.0.0.1` y `::1`. El
+  segundo hace falta porque en Windows `localhost` resuelve a `::1`; un único
+  socket en `::` con dual-stack habría abierto el panel a toda la red local.
+  `--host` es repetible por si algún día quieres exponerlo (`--host 0.0.0.0`).
+- Toda petición exige una cabecera `Host` local (`localhost`, `127.0.0.1`,
+  `[::1]`): corta el *DNS rebinding*. Si el navegador declara el origen
+  (`Origin` / `Sec-Fetch-Site`), tiene que ser el propio panel: una web ajena
+  no puede autoenviar el formulario de abrir carpeta (CSRF).
+- Abrir una carpeta exige además `POST` y que la ruta esté en el escaneo
+  actual y sea local y absoluta (nunca UNC `\\servidor\recurso`).
+- La página se sirve con `Content-Security-Policy: default-src 'none'` y
+  `X-Frame-Options: DENY`: no carga nada externo ni se puede enmarcar.
+- `scan()` se cachea 2 s: varias pestañas con el refresh automático no
+  multiplican los `docker ps`.
+- Con `pythonw.exe` (sin consola) el log va a
+  `%LOCALAPPDATA%\puertos\web.log`; con `--log-file` se elige otro.
+- Los puertos de bases de datos (5432-5439, 6379, 6380, 3306, 27017) no llevan
+  enlace: no hablan HTTP.
+
+### Arrancar al iniciar sesión (Windows)
+
+```powershell
+.\scripts\instalar_inicio.ps1               # crea .venv.win si falta + acceso directo en Inicio
+.\scripts\instalar_inicio.ps1 -Desinstalar
+```
+
+Deja `puertos-web.lnk` en la carpeta *Inicio* del usuario, que lanza
+`pythonw.exe -m puertos.web` sin ventana de consola. Se usa un acceso directo y
+no una tarea programada porque `explorer.exe` tiene que abrirse en el escritorio
+del usuario, y eso exige que el proceso corra en su sesión interactiva.
 
 ## Licencia
 
