@@ -6,6 +6,7 @@ monkeypatch para que el resultado no dependa de la máquina.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -54,9 +55,11 @@ def test_docker_ports_sin_docker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_docker_ports_usa_formato_fijo(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[list[str]] = []
+    kwargs_seen: list[dict[str, object]] = []
 
-    def fake_run(command: list[str], **_: object) -> SimpleNamespace:
+    def fake_run(command: list[str], **kwargs: object) -> SimpleNamespace:
         seen.append(command)
+        kwargs_seen.append(kwargs)
         return SimpleNamespace(returncode=0, stdout=DOCKER_PS_OUTPUT, stderr="")
 
     monkeypatch.setattr(proyectos.shutil, "which", lambda name: "docker")
@@ -64,6 +67,8 @@ def test_docker_ports_usa_formato_fijo(monkeypatch: pytest.MonkeyPatch) -> None:
     assert 5436 in docker_ports()
     assert seen[0][:3] == ["docker", "ps", "--format"]
     assert seen[0][3] == DOCKER_PS_FORMAT
+    # Bajo pythonw cada `docker ps` abría una consola visible: la bandera lo evita.
+    assert kwargs_seen[0]["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def _fake_scan_environment(monkeypatch: pytest.MonkeyPatch) -> None:
