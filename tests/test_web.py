@@ -168,3 +168,19 @@ def test_get_abrir_no_abre_nada(servidor: tuple[str, int, list[Path]]) -> None:
     conn.request("GET", "/abrir?ruta=" + str(PROJECT_DIR))
     assert conn.getresponse().status == 404
     assert opened == []
+
+
+def test_no_se_puede_bindear_dos_veces_el_mismo_puerto() -> None:
+    """Un segundo arranque sobre un puerto ocupado debe fallar, no convivir en silencio.
+
+    http.server activa SO_REUSEADDR; en Windows eso permite bindear sobre un
+    listener activo (pasó en las pruebas: dos paneles en el 80 a la vez).
+    """
+    first = make_server("127.0.0.1", 0, refresh_seconds=0)
+    port = first.server_address[1]
+    try:
+        with pytest.raises(OSError):
+            second = make_server("127.0.0.1", port, refresh_seconds=0)
+            second.server_close()
+    finally:
+        first.server_close()

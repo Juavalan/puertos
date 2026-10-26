@@ -206,7 +206,22 @@ class Handler(BaseHTTPRequestHandler):
         log.debug("%s - %s", self.address_string(), format % args)
 
 
-class DualStackServer(ThreadingHTTPServer):
+# http.server activa SO_REUSEADDR por defecto. En Linux solo evita esperar el
+# TIME_WAIT al reiniciar, pero en Windows permite que un segundo proceso haga
+# bind sobre un listener ACTIVO: arrancar el panel dos veces dejaría dos
+# servidores en el 80 sin ningún error (ocurrió durante las pruebas). Por eso
+# en Windows se desactiva: el segundo arranque falla con "puerto en uso".
+_REUSE_ADDRESS = not sys.platform.startswith("win")
+
+
+class SingleBindServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer que en Windows no permite bindear sobre un puerto ocupado."""
+
+    allow_reuse_address = _REUSE_ADDRESS
+    daemon_threads = True
+
+
+class DualStackServer(SingleBindServer):
     """Servidor que atiende a la vez en IPv6 e IPv4 sobre el mismo puerto.
 
     En Windows `localhost` resuelve primero a `::1`; un servidor que solo
@@ -215,7 +230,6 @@ class DualStackServer(ThreadingHTTPServer):
     """
 
     address_family = socket.AF_INET6
-    daemon_threads = True
 
     def server_bind(self) -> None:
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
@@ -228,7 +242,7 @@ def make_server(host: str, port: int, refresh_seconds: int) -> ThreadingHTTPServ
     )
     if ":" in host:
         return DualStackServer((host, port), handler)
-    return ThreadingHTTPServer((host, port), handler)
+    return SingleBindServer((host, port), handler)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -254,16 +253,3 @@ def scan() -> list[OccupiedPort]:
         result.append(_describe(port, pid, info, containers))
     result.sort(key=lambda item: item.port)
     return result
-
-
-def _main() -> int:
-    """Volcado rápido por consola, útil para depurar sin levantar el servidor."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    for item in scan():
-        directory = str(item.directory) if item.directory else "-"
-        print(f"{item.port:<6} {item.source:<8} {item.project_name:<32} {directory}")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(_main())
