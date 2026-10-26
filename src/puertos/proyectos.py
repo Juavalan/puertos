@@ -39,6 +39,11 @@ NON_HTTP_PORTS = frozenset(
     {22, 135, 139, 445, 3306, 6379, 6380, 27017} | set(range(5432, 5440))
 )
 
+# Bajo pythonw.exe (sin consola) cada proceso de consola hijo abriría una ventana
+# nueva, visible durante un instante en cada escaneo. CREATE_NO_WINDOW lo evita.
+# No existe fuera de Windows: 0 no cambia nada.
+_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 DOCKER_PS_FORMAT = (
     '{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compose.project.working_dir"}}'
 )
@@ -175,6 +180,7 @@ def docker_ports(timeout: float = 5.0) -> dict[int, tuple[str, Path | None]]:
             timeout=timeout,
             encoding="utf-8",
             errors="replace",
+            creationflags=_NO_WINDOW,
         )
     except FileNotFoundError:
         log.debug("docker no está en el PATH; se omiten los contenedores")
