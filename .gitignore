@@ -1,5 +1,6 @@
 # Entornos y builds
 .venv/
+.venv.win/
 venv/
 dist/
 build/
