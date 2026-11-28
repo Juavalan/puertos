@@ -44,8 +44,14 @@ NON_HTTP_PORTS = frozenset(
 # No existe fuera de Windows: 0 no cambia nada.
 _NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
+# Etiqueta opcional con el nombre que se quiere ver en el panel. El nombre de un contenedor
+# no admite espacios ni tildes («eci_ofertas_web»); una etiqueta sí («Descuentos lista
+# compra»). Sin etiqueta se sigue mostrando el nombre del contenedor.
+NAME_LABEL = "puertos.name"
+
 DOCKER_PS_FORMAT = (
     '{{.Names}}\t{{.Ports}}\t{{.Label "com.docker.compose.project.working_dir"}}'
+    '\t{{.Label "' + NAME_LABEL + '"}}'
 )
 
 
@@ -128,8 +134,9 @@ def parse_docker_ps(output: str) -> dict[int, tuple[str, Path | None]]:
     """Convierte la salida de `docker ps` (formato DOCKER_PS_FORMAT) en
     {puerto_host: (contenedor, directorio_compose | None)}.
 
-    Cada línea: `nombre<TAB>puertos<TAB>working_dir`. El campo de puertos puede
-    traer varias publicaciones separadas por coma
+    Cada línea: `nombre<TAB>puertos<TAB>working_dir<TAB>etiqueta_nombre`. Si el
+    contenedor trae la etiqueta NAME_LABEL, se muestra ella en vez de su nombre.
+    El campo de puertos puede traer varias publicaciones separadas por coma
     (`127.0.0.1:5436->5432/tcp, [::]:5436->5432/tcp`) y puertos expuestos sin
     publicar (`5432/tcp`), que no tienen `->` y se ignoran.
     """
@@ -140,7 +147,8 @@ def parse_docker_ps(output: str) -> dict[int, tuple[str, Path | None]]:
         parts = line.split("\t")
         if len(parts) < 2:
             continue
-        name = parts[0].strip()
+        label = parts[3].strip() if len(parts) > 3 else ""
+        name = label or parts[0].strip()
         ports_field = parts[1]
         working_dir = parts[2].strip() if len(parts) > 2 else ""
         directory = Path(working_dir) if working_dir else None
