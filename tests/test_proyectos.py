@@ -45,6 +45,18 @@ def test_parse_docker_ps_sin_working_dir() -> None:
     assert result[9000] == ("manual", None)
 
 
+def test_parse_docker_ps_etiqueta_de_nombre() -> None:
+    line = "eci_ofertas_web\t0.0.0.0:8095->80/tcp\tA:/repos/lista\tDescuentos lista compra\n"
+    assert parse_docker_ps(line)[8095] == (
+        "Descuentos lista compra",
+        Path("A:/repos/lista"),
+    )
+
+
+def test_parse_docker_ps_etiqueta_vacia_usa_el_contenedor() -> None:
+    assert parse_docker_ps("db\t127.0.0.1:5439->5432/tcp\t\t\n")[5439][0] == "db"
+
+
 def test_docker_ports_sin_docker(monkeypatch: pytest.MonkeyPatch) -> None:
     def no_docker(*_: object, **__: object) -> None:
         raise FileNotFoundError("docker")

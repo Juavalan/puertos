@@ -93,6 +93,9 @@ Cómo deduce el proyecto:
 - **Contenedores Docker**: todos los puertos publicados cuelgan del mismo
   proceso (`com.docker.backend` o `wslrelay`), así que se consulta `docker ps`,
   que da el nombre del contenedor y la carpeta del `docker-compose.yml`.
+  Si el contenedor tiene la etiqueta `puertos.name`, se muestra ese nombre
+  (admite espacios y tildes, que un nombre de contenedor no admite):
+  `labels: {puertos.name: "Descuentos lista compra"}` en el compose.
 - **Procesos de sistema** (svchost, sshd, aplicaciones instaladas en
   `Program Files`...): sin carpeta; se listan aparte y sin botón.
 
